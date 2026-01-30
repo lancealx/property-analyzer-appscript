@@ -1,0 +1,227 @@
+<script>
+  var profileModal = null;
+  var currentProfile = {};
+
+  function initProfileModal() {
+    profileModal = document.getElementById('profile-modal');
+
+    // Load existing profile
+    google.script.run
+      .withSuccessHandler(function(profile) {
+        currentProfile = profile || {};
+        populateProfileForm(currentProfile);
+        updateProfileButton();
+      })
+      .withFailureHandler(function(error) {
+        console.error('Error loading profile:', error);
+      })
+      .getLOProfile();
+  }
+
+  function populateProfileForm(profile) {
+    document.getElementById('profile-name').value = profile.name || '';
+    document.getElementById('profile-email').value = profile.email || '';
+    document.getElementById('profile-phone').value = profile.phone || '';
+    document.getElementById('profile-nmls').value = profile.nmls || '';
+    document.getElementById('profile-company').value = profile.company || '';
+    document.getElementById('profile-photo-url').value = profile.photoUrl || '';
+    document.getElementById('profile-logo-url').value = profile.companyLogoUrl || '';
+
+    // Update photo preview if URL exists
+    updatePhotoPreview();
+    updateLogoPreview();
+  }
+
+  function updatePhotoPreview() {
+    const photoUrl = document.getElementById('profile-photo-url').value;
+    const preview = document.getElementById('profile-photo-preview');
+    const placeholder = document.getElementById('profile-photo-placeholder');
+
+    if (photoUrl && photoUrl.trim()) {
+      preview.src = photoUrl;
+      preview.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+    } else {
+      preview.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+    }
+  }
+
+  function updateLogoPreview() {
+    const logoUrl = document.getElementById('profile-logo-url').value;
+    const preview = document.getElementById('profile-logo-preview');
+    const placeholder = document.getElementById('profile-logo-placeholder');
+
+    if (logoUrl && logoUrl.trim()) {
+      preview.src = logoUrl;
+      preview.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+    } else {
+      preview.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+    }
+  }
+
+  function updateProfileButton() {
+    const btn = document.getElementById('profile-btn');
+    const indicator = document.getElementById('profile-indicator');
+
+    if (currentProfile && currentProfile.name && currentProfile.name.trim()) {
+      indicator.classList.remove('hidden');
+      btn.title = 'Profile: ' + currentProfile.name;
+    } else {
+      indicator.classList.add('hidden');
+      btn.title = 'Set up your profile';
+    }
+  }
+
+  function openProfileModal() {
+    profileModal.classList.add('is-active');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeProfileModal() {
+    profileModal.classList.remove('is-active');
+    document.body.classList.remove('modal-open');
+  }
+
+  function saveProfile() {
+    const profile = {
+      name: document.getElementById('profile-name').value,
+      email: document.getElementById('profile-email').value,
+      phone: document.getElementById('profile-phone').value,
+      nmls: document.getElementById('profile-nmls').value,
+      company: document.getElementById('profile-company').value,
+      photoUrl: document.getElementById('profile-photo-url').value,
+      companyLogoUrl: document.getElementById('profile-logo-url').value
+    };
+
+    const saveBtn = document.getElementById('profile-save-btn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Profile';
+
+        if (result.status === 'SUCCESS') {
+          currentProfile = result.profile;
+          updateProfileButton();
+          closeProfileModal();
+        } else {
+          alert('Error saving profile: ' + (result.error || 'Unknown error'));
+        }
+      })
+      .withFailureHandler(function(error) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Profile';
+        alert('Error saving profile: ' + error);
+      })
+      .saveLOProfile(profile);
+  }
+
+  function clearProfile() {
+    if (!confirm('Are you sure you want to clear your profile?')) {
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (result.status === 'SUCCESS') {
+          currentProfile = {};
+          populateProfileForm({});
+          updateProfileButton();
+        }
+      })
+      .withFailureHandler(function(error) {
+        alert('Error clearing profile: ' + error);
+      })
+      .clearLOProfile();
+  }
+</script>
+
+<!-- Profile Modal -->
+<div id="profile-modal" class="modal">
+  <div class="modal-backdrop" onclick="closeProfileModal()"></div>
+  <div class="modal-content" style="max-width: 500px;">
+    <div class="modal-header">
+      <h2 class="text-xl font-bold text-gray-800">My Profile</h2>
+      <button onclick="closeProfileModal()" class="text-gray-500 hover:text-gray-700">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body p-4 space-y-4">
+      <p class="text-sm text-gray-600 mb-4">Your profile information will appear on generated PDF reports.</p>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
+        <input type="text" id="profile-name" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="John Smith">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">NMLS #</label>
+        <input type="text" id="profile-nmls" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="123456">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Company</label>
+        <input type="text" id="profile-company" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="ABC Mortgage">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
+        <input type="email" id="profile-email" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="john@mortgage.com">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+        <input type="tel" id="profile-phone" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="(555) 123-4567">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Profile Photo URL</label>
+        <input type="url" id="profile-photo-url" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="https://..." oninput="updatePhotoPreview()">
+        <div class="mt-2 flex items-center">
+          <div id="profile-photo-placeholder" class="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center">
+            <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+            </svg>
+          </div>
+          <img id="profile-photo-preview" class="w-16 h-16 rounded-full object-cover hidden" alt="Profile photo preview">
+          <span class="ml-3 text-xs text-gray-500">Tip: Use a Google Drive image link or hosted image URL</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Company Logo URL</label>
+        <input type="url" id="profile-logo-url" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="https://..." oninput="updateLogoPreview()">
+        <div class="mt-2 flex items-center">
+          <div id="profile-logo-placeholder" class="w-24 h-12 bg-gray-200 rounded flex items-center justify-center">
+            <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+            </svg>
+          </div>
+          <img id="profile-logo-preview" class="h-12 max-w-24 object-contain hidden" alt="Company logo preview">
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer flex justify-between items-center p-4 border-t border-gray-200">
+      <button onclick="clearProfile()" class="text-red-600 hover:text-red-800 text-sm">
+        Clear Profile
+      </button>
+      <div class="space-x-2">
+        <button onclick="closeProfileModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800">
+          Cancel
+        </button>
+        <button id="profile-save-btn" onclick="saveProfile()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+          Save Profile
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,351 @@
+<script>
+  var reportData = null;
+  var reportProfile = null;
+
+  function initReport() {
+    // Load profile for report
+    google.script.run
+      .withSuccessHandler(function(profile) {
+        reportProfile = profile || {};
+        updateReportProfile();
+      })
+      .getLOProfile();
+  }
+
+  function showReport(results) {
+    reportData = results;
+    const reportSection = document.getElementById('property-report-section');
+    if (!reportSection) return;
+
+    reportSection.classList.remove('hidden');
+    renderReport();
+  }
+
+  function hideReport() {
+    const reportSection = document.getElementById('property-report-section');
+    if (reportSection) {
+      reportSection.classList.add('hidden');
+    }
+  }
+
+  function renderReport() {
+    if (!reportData) return;
+
+    const pd = reportData.propertyDetails || {};
+    const sv = reportData.streetView || {};
+    const geo = reportData.geocoding;
+    const fnma = reportData.fnma && reportData.fnma[0] ? reportData.fnma[0] : {};
+    const fm = reportData.freddieMac || {};
+    const fha = reportData.fha || {};
+    const usda = reportData.usda || {};
+    const flood = reportData.gaFlood || {};
+
+    // Get address from geocoding
+    var address = '';
+    var city = '', state = '', zip = '', county = '';
+    if (geo && geo.results && geo.results[0]) {
+      address = geo.results[0].formatted_address;
+      const components = geo.results[0].address_components || [];
+      components.forEach(function(c) {
+        if (c.types.indexOf('locality') !== -1) city = c.long_name;
+        if (c.types.indexOf('administrative_area_level_1') !== -1) state = c.short_name;
+        if (c.types.indexOf('postal_code') !== -1) zip = c.long_name;
+        if (c.types.indexOf('administrative_area_level_2') !== -1) county = c.long_name.replace(' County', '');
+      });
+    }
+
+    // Format date
+    const today = new Date();
+    const dateStr = today.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+    // Build report HTML
+    var html = '';
+
+    // Header with logo
+    html += '<div class="report-header">';
+    html += '<div class="report-header-left">';
+    if (reportProfile && reportProfile.companyLogoUrl) {
+      html += '<img src="' + reportProfile.companyLogoUrl + '" alt="Company Logo" class="report-logo">';
+    }
+    html += '</div>';
+    html += '<div class="report-header-right">';
+    html += '<h1 class="report-title">Property Analysis Report</h1>';
+    html += '<p class="report-date">' + dateStr + '</p>';
+    html += '</div>';
+    html += '</div>';
+
+    // Property photo and address
+    html += '<div class="report-property-section">';
+    if (sv.available && sv.imageUrl) {
+      html += '<div class="report-photo-container">';
+      html += '<img src="' + sv.imageUrl + '" alt="Property Photo" class="report-property-photo">';
+      html += '</div>';
+    }
+    html += '<div class="report-address-block">';
+    html += '<h2 class="report-address">' + (address || 'Address Not Available') + '</h2>';
+    if (pd.subdivision) {
+      html += '<p class="report-subdivision">' + pd.subdivision + '</p>';
+    }
+    html += '</div>';
+    html += '</div>';
+
+    // Property Details Grid
+    html += '<div class="report-section">';
+    html += '<h3 class="report-section-title">Property Details</h3>';
+    html += '<div class="report-details-grid">';
+
+    // Basic info
+    if (pd.bedrooms) html += createDetailItem('Bedrooms', pd.bedrooms);
+    if (pd.bathrooms) html += createDetailItem('Bathrooms', pd.bathrooms);
+    if (pd.squareFeet) html += createDetailItem('Square Feet', pd.squareFeet.toLocaleString());
+    if (pd.yearBuilt) html += createDetailItem('Year Built', pd.yearBuilt);
+    if (pd.propertyType) html += createDetailItem('Property Type', pd.propertyType);
+    if (pd.stories) html += createDetailItem('Stories', pd.stories);
+    if (pd.lotSizeAcres) html += createDetailItem('Lot Size', pd.lotSizeAcres.toFixed(2) + ' acres');
+    if (pd.roomCount) html += createDetailItem('Total Rooms', pd.roomCount);
+
+    html += '</div>';
+    html += '</div>';
+
+    // Features section
+    var hasFeatures = pd.garageSpaces || pd.poolPresent || pd.fireplacePresent || pd.cooling || pd.heating;
+    if (hasFeatures) {
+      html += '<div class="report-section">';
+      html += '<h3 class="report-section-title">Features & Amenities</h3>';
+      html += '<div class="report-details-grid">';
+
+      if (pd.garageSpaces) html += createDetailItem('Garage', pd.garageSpaces + ' spaces' + (pd.garageType ? ' (' + pd.garageType + ')' : ''));
+      if (pd.poolPresent) html += createDetailItem('Pool', pd.poolType || 'Yes');
+      if (pd.fireplacePresent) html += createDetailItem('Fireplace', pd.fireplaceType || 'Yes');
+      if (pd.cooling) html += createDetailItem('Cooling', pd.coolingType || 'Yes');
+      if (pd.heating) html += createDetailItem('Heating', pd.heatingType || 'Yes');
+      if (pd.architectureType) html += createDetailItem('Architecture', pd.architectureType);
+      if (pd.exteriorType) html += createDetailItem('Exterior', pd.exteriorType);
+      if (pd.roofType) html += createDetailItem('Roof', pd.roofType);
+      if (pd.foundationType) html += createDetailItem('Foundation', pd.foundationType);
+      if (pd.viewType) html += createDetailItem('View', pd.viewType);
+
+      html += '</div>';
+      html += '</div>';
+    }
+
+    // Financial section
+    html += '<div class="report-section">';
+    html += '<h3 class="report-section-title">Financial Information</h3>';
+    html += '<div class="report-details-grid">';
+
+    if (pd.lastSalePrice) {
+      var saleStr = '$' + pd.lastSalePrice.toLocaleString();
+      if (pd.lastSaleDate) {
+        var saleDate = new Date(pd.lastSaleDate);
+        saleStr += ' (' + saleDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short' }) + ')';
+      }
+      html += createDetailItem('Last Sale', saleStr);
+    }
+    if (pd.assessedValue) {
+      var assessStr = '$' + pd.assessedValue.toLocaleString();
+      if (pd.assessmentYear) assessStr += ' (' + pd.assessmentYear + ')';
+      html += createDetailItem('Assessed Value', assessStr);
+    }
+    if (pd.assessedLand) html += createDetailItem('Land Value', '$' + pd.assessedLand.toLocaleString());
+    if (pd.assessedImprovements) html += createDetailItem('Improvements', '$' + pd.assessedImprovements.toLocaleString());
+    if (pd.propertyTax) {
+      var taxStr = '$' + pd.propertyTax.toLocaleString() + '/yr';
+      if (pd.propertyTaxYear) taxStr += ' (' + pd.propertyTaxYear + ')';
+      html += createDetailItem('Property Tax', taxStr);
+    }
+    if (pd.hoaFee) html += createDetailItem('HOA Fee', '$' + pd.hoaFee.toLocaleString() + '/mo');
+
+    html += '</div>';
+    html += '</div>';
+
+    // Loan Program Eligibility
+    html += '<div class="report-section">';
+    html += '<h3 class="report-section-title">Loan Program Information</h3>';
+    html += '<div class="report-loan-grid">';
+
+    // Fannie Mae
+    if (fnma && !fnma.error) {
+      html += '<div class="report-loan-card">';
+      html += '<h4 class="report-loan-title">Fannie Mae</h4>';
+      if (fnma.ami) html += '<p>AMI: $' + fnma.ami.toLocaleString() + '</p>';
+      if (fnma.elig) html += '<p>HomeReady Limit: $' + fnma.elig.toLocaleString() + '</p>';
+      if (fnma.oneUnitLimit) html += '<p>1-Unit Limit: $' + fnma.oneUnitLimit.toLocaleString() + '</p>';
+      html += '</div>';
+    }
+
+    // Freddie Mac
+    if (fm && fm.incomeInfo && !fm.error) {
+      html += '<div class="report-loan-card">';
+      html += '<h4 class="report-loan-title">Freddie Mac</h4>';
+      if (fm.incomeInfo.areaMedianIncome) html += '<p>AMI: $' + parseInt(fm.incomeInfo.areaMedianIncome).toLocaleString() + '</p>';
+      if (fm.incomeInfo.homePossibleLimit) html += '<p>Home Possible: ' + fm.incomeInfo.homePossibleLimit + '</p>';
+      if (fm.loanLimits && fm.loanLimits.limit1Unit) html += '<p>1-Unit Limit: $' + parseInt(fm.loanLimits.limit1Unit).toLocaleString() + '</p>';
+      html += '</div>';
+    }
+
+    // FHA
+    if (fha && fha.limits && !fha.error) {
+      html += '<div class="report-loan-card">';
+      html += '<h4 class="report-loan-title">FHA Limits</h4>';
+      if (fha.limits.oneUnit) html += '<p>1-Unit: $' + parseInt(fha.limits.oneUnit).toLocaleString() + '</p>';
+      if (fha.limits.twoUnit) html += '<p>2-Unit: $' + parseInt(fha.limits.twoUnit).toLocaleString() + '</p>';
+      if (fha.limits.threeUnit) html += '<p>3-Unit: $' + parseInt(fha.limits.threeUnit).toLocaleString() + '</p>';
+      if (fha.limits.fourUnit) html += '<p>4-Unit: $' + parseInt(fha.limits.fourUnit).toLocaleString() + '</p>';
+      html += '</div>';
+    }
+
+    // USDA
+    if (usda && !usda.error) {
+      html += '<div class="report-loan-card ' + (usda.eligibilityResult === 'Eligible' ? 'report-loan-eligible' : '') + '">';
+      html += '<h4 class="report-loan-title">USDA</h4>';
+      html += '<p class="report-eligibility ' + (usda.eligibilityResult === 'Eligible' ? 'eligible' : 'not-eligible') + '">' + (usda.eligibilityResult || 'N/A') + '</p>';
+      html += '</div>';
+    }
+
+    html += '</div>';
+
+    // Flood Zone (if Georgia)
+    if (flood && flood.status === 'SUCCESS') {
+      html += '<div class="report-flood-section">';
+      html += '<h4>Flood Zone Information</h4>';
+      html += '<p>Zone: <strong>' + (flood.floodZone || 'None') + '</strong></p>';
+      html += '<p>Risk Level: <span class="flood-risk-' + (flood.riskLevel || 'low').toLowerCase() + '">' + (flood.riskLevel || 'Low') + '</span></p>';
+      if (flood.floodway) html += '<p class="flood-warning">Property is in a designated floodway</p>';
+      html += '</div>';
+    }
+
+    html += '</div>';
+
+    // LO Contact Section
+    html += '<div class="report-contact-section">';
+    html += '<div class="report-contact-content">';
+    if (reportProfile && reportProfile.photoUrl) {
+      html += '<img src="' + reportProfile.photoUrl + '" alt="' + (reportProfile.name || 'Loan Officer') + '" class="report-lo-photo">';
+    }
+    html += '<div class="report-contact-info">';
+    html += '<h3 class="report-contact-name">' + (reportProfile && reportProfile.name ? reportProfile.name : 'Your Loan Officer') + '</h3>';
+    if (reportProfile && reportProfile.nmls) html += '<p class="report-nmls">NMLS# ' + reportProfile.nmls + '</p>';
+    if (reportProfile && reportProfile.company) html += '<p class="report-company">' + reportProfile.company + '</p>';
+    if (reportProfile && reportProfile.email) html += '<p class="report-email">' + reportProfile.email + '</p>';
+    if (reportProfile && reportProfile.phone) html += '<p class="report-phone">' + reportProfile.phone + '</p>';
+    html += '</div>';
+    html += '</div>';
+    html += '</div>';
+
+    // Disclaimer
+    html += '<div class="report-disclaimer">';
+    html += '<p>This report is for informational purposes only and does not constitute a loan approval or commitment. All information should be independently verified. Loan eligibility is subject to underwriting approval. Equal Housing Lender.</p>';
+    html += '</div>';
+
+    document.getElementById('property-report-content').innerHTML = html;
+  }
+
+  function createDetailItem(label, value) {
+    return '<div class="report-detail-item"><span class="report-detail-label">' + label + '</span><span class="report-detail-value">' + value + '</span></div>';
+  }
+
+  function updateReportProfile() {
+    if (reportData) {
+      renderReport();
+    }
+  }
+
+  function openReportEditModal() {
+    openProfileModal();
+  }
+
+  function printReport() {
+    // Hide everything except the report
+    document.body.classList.add('printing-report');
+    window.print();
+    document.body.classList.remove('printing-report');
+  }
+
+  function captureReportImage() {
+    const reportContent = document.getElementById('property-report-content');
+    if (!reportContent) return;
+
+    const captureBtn = document.getElementById('report-capture-btn');
+    const originalText = captureBtn.innerHTML;
+    captureBtn.innerHTML = '<span class="animate-spin inline-block mr-2">&#8635;</span>Generating...';
+    captureBtn.disabled = true;
+
+    html2canvas(reportContent, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff',
+      logging: false
+    }).then(function(canvas) {
+      // Try to copy to clipboard first
+      canvas.toBlob(function(blob) {
+        if (navigator.clipboard && navigator.clipboard.write) {
+          navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+          ]).then(function() {
+            captureBtn.innerHTML = '<span class="text-green-600">Copied!</span>';
+            setTimeout(function() {
+              captureBtn.innerHTML = originalText;
+              captureBtn.disabled = false;
+            }, 2000);
+          }).catch(function() {
+            // Fallback to download
+            downloadReportImage(canvas, originalText, captureBtn);
+          });
+        } else {
+          // Fallback to download
+          downloadReportImage(canvas, originalText, captureBtn);
+        }
+      }, 'image/png');
+    }).catch(function(error) {
+      console.error('Error capturing report:', error);
+      captureBtn.innerHTML = originalText;
+      captureBtn.disabled = false;
+      alert('Error capturing report image. Please try again.');
+    });
+  }
+
+  function downloadReportImage(canvas, originalText, captureBtn) {
+    const link = document.createElement('a');
+    link.download = 'property-report-' + new Date().getTime() + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+
+    captureBtn.innerHTML = '<span class="text-green-600">Downloaded!</span>';
+    setTimeout(function() {
+      captureBtn.innerHTML = originalText;
+      captureBtn.disabled = false;
+    }, 2000);
+  }
+</script>
+
+<!-- Property Report Section -->
+<section id="property-report-section" class="hidden bg-white rounded-lg shadow-md mb-8">
+  <div class="flex justify-between items-center p-4 border-b border-gray-200 bg-gray-50 rounded-t-lg">
+    <h2 class="text-xl font-semibold text-gray-800">Property Report</h2>
+    <div class="flex space-x-2">
+      <button onclick="openReportEditModal()" class="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-200 rounded transition-colors" title="Edit your contact info">
+        <svg class="inline-block w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+        </svg>
+        Edit Info
+      </button>
+      <button onclick="printReport()" class="px-3 py-1.5 text-sm bg-gray-600 text-white rounded hover:bg-gray-700 transition-colors" title="Print this report">
+        <svg class="inline-block w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+        </svg>
+        Print
+      </button>
+      <button id="report-capture-btn" onclick="captureReportImage()" class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors" title="Copy report as image">
+        <svg class="inline-block w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+        Copy Image
+      </button>
+    </div>
+  </div>
+  <div id="property-report-content" class="report-container">
+    <!-- Report content will be rendered here -->
+  </div>
+</section>

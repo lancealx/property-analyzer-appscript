@@ -1,0 +1,32 @@
+<script>
+  google.script.run.withSuccessHandler(function(apiKey) {
+    console.log('Received API key, loading Google Maps...');
+
+    console.log('Requesting URL parameters from server...');
+    google.script.run.withSuccessHandler(function(urlParams) {
+      console.log('Received URL parameters from server:', urlParams);
+
+      window.appUrlParams = urlParams;
+
+      window.initializeGoogleMapsCallback = function() {
+        console.log('Google Maps loaded, initializing app...');
+
+        initMap();
+        initAutocomplete();
+        initEventListeners();
+        initProfileModal();
+        initReport();
+
+        document.getElementById('current-year').textContent = new Date().getFullYear();
+
+        console.log('App initialization complete');
+      };
+
+      const script = document.createElement('script');
+      script.src = 'https://maps.googleapis.com/maps/api/js?key=' + apiKey + '&libraries=places&callback=initializeGoogleMapsCallback';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }).getUrlParameters();
+  }).getGoogleMapsApiKey();
+</script>

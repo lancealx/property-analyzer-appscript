@@ -1,0 +1,190 @@
+<script>
+  function initEventListeners() {
+    console.log('Initializing event listeners...');
+
+    document.getElementById('submit').addEventListener('click', handleSubmit);
+
+    document.getElementById('clear-address').addEventListener('click', function() {
+      document.getElementById('address').value = '';
+      document.getElementById('address').focus();
+    });
+
+    document.getElementById('take-screenshot').addEventListener('click', takeScreenshot);
+    document.getElementById('close-modal').addEventListener('click', function() {
+      closeScreenshotModal();
+    });
+    document.getElementById('download-screenshot').addEventListener('click', downloadScreenshot);
+    document.getElementById('share-screenshot').addEventListener('click', shareScreenshot);
+
+    window.addEventListener('click', function(event) {
+      const modal = document.getElementById('screenshot-modal');
+      if (event.target === modal) {
+        closeScreenshotModal();
+      }
+    });
+
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape' && document.body.classList.contains('modal-open')) {
+        closeScreenshotModal();
+      }
+    });
+
+    document.getElementById('fullscreen').addEventListener('click', toggleFullscreen);
+
+    document.getElementById('fullscreen-close').addEventListener('click', function(e) {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else if (document.webkitFullscreenElement) {
+        document.webkitExitFullscreen();
+      } else if (document.mozFullScreenElement) {
+        document.mozCancelFullScreen();
+      } else if (document.msFullscreenElement) {
+        document.msExitFullscreen();
+      } else if (document.getElementById('map').classList.contains('custom-fullscreen')) {
+        exitCustomFullscreen(document.getElementById('map'));
+      }
+      e.stopPropagation();
+    });
+
+    document.getElementById('address').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSubmit();
+      }
+    });
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+
+    console.log('About to check URL parameters...');
+    checkUrlParameters();
+    console.log('URL parameter check complete');
+  }
+
+  function checkUrlParameters() {
+    console.log('Checking URL parameters...');
+
+    if (window.appUrlParams && window.appUrlParams.address) {
+      console.log('Found address parameter from server:', window.appUrlParams.address);
+      const addressParam = window.appUrlParams.address;
+
+      const decodedAddress = decodeURIComponent(addressParam);
+      console.log('Decoded address:', decodedAddress);
+
+      const addressInput = document.getElementById('address');
+      addressInput.value = decodedAddress;
+      console.log('Address input field updated');
+
+      console.log('Calling processAddressFromUrl directly...');
+      showLoading(true);
+      hideError();
+      hideResults();
+
+      google.script.run
+        .withSuccessHandler(function(results) {
+          console.log('Server returned results from direct call:', results ? 'data received' : 'no data');
+          handleSuccess(results);
+        })
+        .withFailureHandler(function(error) {
+          console.error('Server returned error from direct call:', error);
+          handleError(error);
+        })
+        .processAddressFromUrl(decodedAddress);
+
+      return;
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    console.log('URL search params:', window.location.search);
+
+    var addressParam = urlParams.get('address');
+
+    if (!addressParam) {
+      console.log('Address not found in standard URL params, checking full URL...');
+      const fullUrl = window.location.href;
+      console.log('Full URL:', fullUrl);
+
+      const addressMatch = fullUrl.match(/[?&]address=([^&]+)/);
+      if (addressMatch && addressMatch[1]) {
+        addressParam = addressMatch[1];
+        console.log('Address parameter found in full URL:', addressParam);
+      }
+    }
+
+    console.log('Final address parameter found:', addressParam);
+
+    if (addressParam && addressParam.trim() !== '') {
+      console.log('Valid address parameter found, processing...');
+
+      const decodedAddress = decodeURIComponent(addressParam);
+      console.log('Decoded address:', decodedAddress);
+
+      const addressInput = document.getElementById('address');
+      addressInput.value = decodedAddress;
+      console.log('Address input field updated');
+
+      console.log('Setting timeout for form submission...');
+      setTimeout(function() {
+        console.log('Timeout complete, submitting form...');
+        handleSubmit();
+      }, 1000);
+    } else {
+      console.log('No valid address parameter found in URL');
+    }
+  }
+
+  function handleSubmit() {
+    console.log('handleSubmit called');
+
+    const addressInput = document.getElementById('address');
+    const address = addressInput.value.trim();
+    console.log('Address to submit:', address);
+
+    if (!address) {
+      console.log('Empty address, showing error');
+      showError('Please enter an address');
+      addressInput.focus();
+      return;
+    }
+
+    console.log('Showing loading indicator');
+    showLoading(true);
+    hideError();
+    hideResults();
+
+    console.log('Calling server-side processAddress function');
+    google.script.run
+      .withSuccessHandler(function(results) {
+        console.log('Server returned results:', results ? 'data received' : 'no data');
+        handleSuccess(results);
+      })
+      .withFailureHandler(function(error) {
+        console.error('Server returned error:', error);
+        handleError(error);
+      })
+      .processAddress(address);
+  }
+
+  function handleSuccess(results) {
+    showLoading(false);
+
+    if (results.error) {
+      handleError(results.error);
+      return;
+    }
+
+    if (results.location) {
+      updateMap(results.location, results.address);
+    }
+
+    // Store results for PDF generation
+    storeResultsForPdf(results);
+
+    displayResults(results);
+
+    // Show the professional report section
+    showReport(results);
+  }
+</script>

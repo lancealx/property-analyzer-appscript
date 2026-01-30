@@ -1,0 +1,100 @@
+<script>
+  function takeScreenshot() {
+    const resultsSection = document.getElementById('results');
+    const originalBackgroundColor = resultsSection.style.backgroundColor;
+    resultsSection.style.backgroundColor = '#f9fafb';
+
+    html2canvas(resultsSection, {
+      scale: 2,
+      backgroundColor: '#ffffff',
+      logging: false,
+      useCORS: true
+    }).then(function(canvas) {
+      const screenshotImg = document.createElement('img');
+      screenshotImg.src = canvas.toDataURL('image/png');
+
+      const container = document.getElementById('screenshot-container');
+      console.log('Screenshot container found:', !!container);
+      if (container) {
+        container.innerHTML = '';
+        container.appendChild(screenshotImg);
+        console.log('Image appended to container, container children:', container.children.length);
+      } else {
+        console.error('Screenshot container not found!');
+      }
+
+      console.log('Screenshot taken, opening modal...');
+      openScreenshotModal();
+      resultsSection.style.backgroundColor = originalBackgroundColor;
+      window.screenshotCanvas = canvas;
+    }).catch(function(error) {
+      console.error('Error taking screenshot:', error);
+      alert('Failed to take screenshot: ' + error.message);
+      resultsSection.style.backgroundColor = originalBackgroundColor;
+      closeScreenshotModal();
+    });
+  }
+
+  function openScreenshotModal() {
+    const modal = document.getElementById('screenshot-modal');
+    if (modal) {
+      // Ensure modal is visible
+      modal.style.display = 'block';
+      modal.classList.add('is-active');
+      document.body.classList.add('modal-open');
+      console.log('Modal opened successfully, display:', modal.style.display, 'classes:', modal.className);
+
+      // Force a reflow to ensure the modal is rendered
+      modal.offsetHeight;
+    } else {
+      console.error('Modal element not found');
+    }
+  }
+
+  function closeScreenshotModal() {
+    const modal = document.getElementById('screenshot-modal');
+    if (modal) {
+      modal.classList.remove('is-active');
+      modal.style.display = ''; // Let CSS handle the display
+    }
+    document.body.classList.remove('modal-open');
+  }
+
+  function downloadScreenshot() {
+    if (!window.screenshotCanvas) {
+      alert('No screenshot available');
+      return;
+    }
+
+    const link = document.createElement('a');
+    link.download = 'property-analysis-' + new Date().toISOString().slice(0, 10) + '.png';
+    link.href = window.screenshotCanvas.toDataURL('image/png');
+    link.click();
+  }
+
+  function shareScreenshot() {
+    if (!window.screenshotCanvas) {
+      alert('No screenshot available');
+      return;
+    }
+
+    if (navigator.share) {
+      window.screenshotCanvas.toBlob(function(blob) {
+        const file = new File([blob], 'property-analysis.png', { type: 'image/png' });
+
+        navigator.share({
+          title: 'Property Analysis Results',
+          files: [file]
+        }).catch(function(error) {
+          console.error('Error sharing:', error);
+          if (error.name !== 'AbortError') {
+            alert('Could not share the screenshot: ' + error.message);
+          }
+        });
+      });
+    } else {
+      alert('Sharing is not supported in this browser. You can download the image instead.');
+      downloadScreenshot();
+    }
+  }
+</script>

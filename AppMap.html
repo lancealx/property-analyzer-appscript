@@ -1,0 +1,159 @@
+<script>
+  let map;
+  let marker;
+  let autocomplete;
+  let infoWindow;
+  let currentAddress = '';
+
+  function initMap() {
+    const defaultLocation = { lat: 39.8283, lng: -98.5795 };
+
+    map = new google.maps.Map(document.getElementById('map'), {
+      zoom: 4,
+      center: defaultLocation,
+      mapTypeId: 'roadmap',
+      mapTypeControl: true,
+      fullscreenControl: false,
+      streetViewControl: true,
+      zoomControl: true
+    });
+
+    infoWindow = new google.maps.InfoWindow();
+  }
+
+  function initAutocomplete() {
+    autocomplete = new google.maps.places.Autocomplete(
+      document.getElementById('address'),
+      {
+        types: ['address'],
+        componentRestrictions: { country: 'us' }
+      }
+    );
+
+    autocomplete.addListener('place_changed', function() {
+      const place = autocomplete.getPlace();
+
+      if (!place.geometry) {
+        showError('Please select a valid address from the dropdown');
+        return;
+      }
+
+      updateMap(place.geometry.location, place.formatted_address);
+      currentAddress = place.formatted_address;
+    });
+  }
+
+  function updateMap(location, address) {
+    map.setCenter(location);
+    map.setZoom(16);
+
+    if (marker) {
+      marker.setMap(null);
+    }
+
+    marker = new google.maps.Marker({
+      map: map,
+      position: location,
+      animation: google.maps.Animation.DROP
+    });
+
+    if (address) {
+      infoWindow.setContent('<div class="p-2"><strong>' + address + '</strong></div>');
+      infoWindow.open(map, marker);
+
+      setTimeout(function() {
+        infoWindow.close();
+      }, 5000);
+    }
+  }
+
+  function toggleFullscreen() {
+    const mapDiv = document.getElementById('map');
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
+    if (!document.fullscreenElement &&
+        !document.mozFullScreenElement &&
+        !document.webkitFullscreenElement &&
+        !document.msFullscreenElement) {
+      if (isIOS) {
+        useCustomFullscreen(mapDiv);
+      } else if (mapDiv.requestFullscreen) {
+        mapDiv.requestFullscreen();
+      } else if (mapDiv.webkitRequestFullscreen) {
+        mapDiv.webkitRequestFullscreen();
+      } else if (mapDiv.mozRequestFullScreen) {
+        mapDiv.mozRequestFullScreen();
+      } else if (mapDiv.msRequestFullscreen) {
+        mapDiv.msRequestFullscreen();
+      } else {
+        useCustomFullscreen(mapDiv);
+      }
+    } else {
+      if (mapDiv.classList.contains('custom-fullscreen')) {
+        exitCustomFullscreen(mapDiv);
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      } else if (document.mozCancelFullScreen) {
+        document.mozCancelFullScreen();
+      } else if (document.msExitFullscreen) {
+        document.msExitFullscreen();
+      }
+    }
+  }
+
+  function useCustomFullscreen(element) {
+    element.dataset.originalHeight = element.style.height;
+    element.dataset.originalPosition = element.style.position;
+    element.dataset.originalZIndex = element.style.zIndex;
+
+    element.style.position = 'fixed';
+    element.style.top = '0';
+    element.style.left = '0';
+    element.style.width = '100%';
+    element.style.height = '100%';
+    element.style.zIndex = '9999';
+    element.style.backgroundColor = '#fff';
+
+    element.classList.add('custom-fullscreen');
+    document.body.classList.add('fullscreen-active');
+    document.getElementById('fullscreen-text').textContent = 'Exit Full Screen';
+    document.body.style.overflow = 'hidden';
+    google.maps.event.trigger(map, 'resize');
+  }
+
+  function exitCustomFullscreen(element) {
+    element.style.position = element.dataset.originalPosition || '';
+    element.style.top = '';
+    element.style.left = '';
+    element.style.width = '';
+    element.style.height = element.dataset.originalHeight || '400px';
+    element.style.zIndex = element.dataset.originalZIndex || '';
+    element.style.backgroundColor = '';
+
+    element.classList.remove('custom-fullscreen');
+    document.body.classList.remove('fullscreen-active');
+    document.getElementById('fullscreen-text').textContent = 'Full Screen';
+    document.body.style.overflow = '';
+    google.maps.event.trigger(map, 'resize');
+  }
+
+  function handleFullscreenChange() {
+    const buttonText = document.getElementById('fullscreen-text');
+    const mapDiv = document.getElementById('map');
+
+    if (document.fullscreenElement ||
+        document.mozFullScreenElement ||
+        document.webkitFullscreenElement ||
+        document.msFullscreenElement ||
+        mapDiv.classList.contains('custom-fullscreen')) {
+      buttonText.textContent = 'Exit Full Screen';
+      document.body.classList.add('fullscreen-active');
+    } else {
+      buttonText.textContent = 'Full Screen';
+      document.body.classList.remove('fullscreen-active');
+    }
+  }
+</script>
